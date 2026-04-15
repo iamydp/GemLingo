@@ -1,0 +1,93 @@
+diff --git a/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/ReactNativeBlobUtilReq.java b/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/ReactNativeBlobUtilReq.java
+index f5b2bb9..ab8f03c 100644
+--- a/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/ReactNativeBlobUtilReq.java
++++ b/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/ReactNativeBlobUtilReq.java
+@@ -780,14 +780,26 @@ public class ReactNativeBlobUtilReq extends BroadcastReceiver implements Runnabl
+                 break;
+             case FileStorage:
+                 ResponseBody responseBody = resp.body();
++                android.util.Log.d("BlobUtilDebug", "FileStorage: status=" + resp.code() + " contentLength=" + (responseBody != null ? responseBody.contentLength() : "null") + " bodyClass=" + (responseBody != null ? responseBody.getClass().getName() : "null"));
+ 
+                 try {
+-                    // In order to write response data to `destPath` we have to invoke this method.
+-                    // It uses customized response body which is able to report download progress
+-                    // and write response data to destination path.
+-                    responseBody.bytes();
+-                } catch (Exception ignored) {
+-//                    ignored.printStackTrace();
++                    // Stream through the response body instead of calling bytes(),
++                    // which fails for files > 2GB (Integer.MAX_VALUE) with
++                    // "Cannot buffer entire body in memory".
++                    // Reading via source() triggers ProgressReportingSource which
++                    // writes data to the destination file.
++                    okio.BufferedSource source = responseBody.source();
++                    okio.Buffer sinkBuffer = new okio.Buffer();
++                    long totalRead = 0;
++                    long readCount;
++                    while ((readCount = source.read(sinkBuffer, 8192)) != -1) {
++                        totalRead += readCount;
++                        sinkBuffer.clear(); // discard from memory; data already written to file
++                    }
++                    source.close();
++                    android.util.Log.d("BlobUtilDebug", "Streaming complete: totalRead=" + totalRead);
++                } catch (Exception ex) {
++                    android.util.Log.e("BlobUtilDebug", "Streaming error: " + ex.getMessage(), ex);
+                 }
+ 
+                 ReactNativeBlobUtilFileResp ReactNativeBlobUtilFileResp;
+@@ -815,7 +827,9 @@ public class ReactNativeBlobUtilReq extends BroadcastReceiver implements Runnabl
+                 }
+ 
+                 if (ReactNativeBlobUtilFileResp != null && !ReactNativeBlobUtilFileResp.isDownloadComplete()) {
+-                    invoke_callback("Download interrupted.", respmap.copy());
++                    String lastErr = ReactNativeBlobUtilFileResp.getLastError();
++                    String errMsg = (lastErr != null && !lastErr.isEmpty()) ? lastErr : "Download interrupted.";
++                    invoke_callback(errMsg, respmap.copy());
+                 } else {
+                     this.destPath = this.destPath.replace("?append=true", "");
+                     invoke_callback(null, ReactNativeBlobUtilConst.RNFB_RESPONSE_PATH, this.destPath, respmap.copy());
+diff --git a/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/Response/ReactNativeBlobUtilFileResp.java b/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/Response/ReactNativeBlobUtilFileResp.java
+index 8291b84..9455e91 100644
+--- a/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/Response/ReactNativeBlobUtilFileResp.java
++++ b/node_modules/react-native-blob-util/android/src/main/java/com/ReactNativeBlobUtil/Response/ReactNativeBlobUtilFileResp.java
+@@ -34,6 +34,7 @@ public class ReactNativeBlobUtilFileResp extends ResponseBody {
+     ReactApplicationContext rctContext;
+     FileOutputStream ofStream;
+     boolean isEndMarkerReceived;
++    String lastError;
+ 
+     public ReactNativeBlobUtilFileResp(ResponseBody body) {
+         super();
+@@ -89,10 +90,15 @@ public class ReactNativeBlobUtilFileResp extends ResponseBody {
+     }
+ 
+     public boolean isDownloadComplete() {
++        android.util.Log.d("BlobUtilDebug", "isDownloadComplete: bytesDownloaded=" + bytesDownloaded + " contentLength=" + contentLength() + " isEndMarkerReceived=" + isEndMarkerReceived);
+         return (bytesDownloaded == contentLength()) // Case of non-chunked downloads
+                 || (contentLength() == -1 && isEndMarkerReceived); // Case of chunked downloads
+     }
+ 
++    public String getLastError() {
++        return lastError;
++    }
++
+     @Override
+     public BufferedSource source() {
+         ProgressReportingSource countable = new ProgressReportingSource();
+@@ -108,6 +114,7 @@ public class ReactNativeBlobUtilFileResp extends ResponseBody {
+                 bytesDownloaded += read > 0 ? read : 0;
+                 if (read > 0) {
+                     ofStream.write(bytes, 0, (int) read);
++                    sink.write(bytes, 0, (int) read); // Write to Okio buffer so RealBufferedSource sees the data
+                 } else if (contentLength() == -1 && read == -1) {
+                     // End marker has been received for chunked download
+                     isEndMarkerReceived = true;
+@@ -138,6 +145,8 @@ public class ReactNativeBlobUtilFileResp extends ResponseBody {
+ 
+                 return read;
+             } catch (Exception ex) {
++                android.util.Log.e("BlobUtilDebug", "ProgressReportingSource.read error after " + bytesDownloaded + " bytes: " + ex.getClass().getName() + ": " + ex.getMessage(), ex);
++                lastError = ex.getMessage();
+                 return -1;
+             }
+         }

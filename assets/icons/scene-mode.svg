@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Scene/context icon -->
+  <rect x="8" y="8" width="48" height="48" rx="8" fill="#f0edff" stroke="#6C5CE7"/>
+  <!-- Fork and knife (restaurant scene) -->
+  <line x1="24" y1="18" x2="24" y2="46" stroke="#6C5CE7" stroke-width="2.5"/>
+  <path d="M20 18 v12 a4 4 0 0 0 8 0 v-12" stroke="#6C5CE7" stroke-width="2.5" fill="none"/>
+  <path d="M38 18 v10 c0 4 8 4 8 0 v-10" stroke="#6C5CE7" stroke-width="2.5" fill="none"/>
+  <line x1="42" y1="28" x2="42" y2="46" stroke="#6C5CE7" stroke-width="2.5"/>
+  <!-- Mode dots -->
+  <circle cx="16" cy="52" r="2.5" fill="#fdcb6e"/>
+  <circle cx="32" cy="52" r="2.5" fill="#6C5CE7"/>
+  <circle cx="48" cy="52" r="2.5" fill="#55efc4"/>
+</svg>

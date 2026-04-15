@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#6C5CE7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Gear outer -->
+  <path d="M32 12 L35 6 H29 L32 12z M32 52 L35 58 H29 L32 52z M12 32 L6 29 V35 L12 32z M52 32 L58 29 V35 L52 32z M18 18 L12 13 L16 9 L21 15z M46 46 L52 51 L48 55 L43 49z M46 18 L51 12 L55 16 L49 21z M18 46 L13 52 L9 48 L15 43z" fill="#a29bfe" stroke="none"/>
+  <circle cx="32" cy="32" r="16" fill="#f0edff"/>
+  <circle cx="32" cy="32" r="8" fill="none"/>
+</svg>

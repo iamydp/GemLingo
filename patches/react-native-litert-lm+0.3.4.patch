@@ -1,0 +1,67 @@
+diff --git a/node_modules/react-native-litert-lm/android/src/main/java/com/margelo/nitro/dev/litert/litertlm/HybridLiteRTLM.kt b/node_modules/react-native-litert-lm/android/src/main/java/com/margelo/nitro/dev/litert/litertlm/HybridLiteRTLM.kt
+index 3fcd4f3..a004770 100644
+--- a/node_modules/react-native-litert-lm/android/src/main/java/com/margelo/nitro/dev/litert/litertlm/HybridLiteRTLM.kt
++++ b/node_modules/react-native-litert-lm/android/src/main/java/com/margelo/nitro/dev/litert/litertlm/HybridLiteRTLM.kt
+@@ -171,24 +171,19 @@ class HybridLiteRTLM : HybridLiteRTLMSpec() {
+                         else -> com.google.ai.edge.litertlm.Backend.CPU()
+                     }
+ 
+-                    // Vision backend: hardcoded to GPU (required by Gemma models)
+-                    val lmVisionBackend = com.google.ai.edge.litertlm.Backend.GPU()
+-                        
+-                    // Audio backend: hardcoded to CPU (optimal for audio processing)
+-                    val lmAudioBackend = com.google.ai.edge.litertlm.Backend.CPU()
+-    
+-                    Log.i(TAG, "Backend config: main=$lmBackend, vision=$lmVisionBackend (hardcoded), audio=$lmAudioBackend (hardcoded)")
++                    Log.i(TAG, "Backend config: main=$lmBackend, vision/audio=null (SDK defaults)")
+ 
+                     // Get cache directory from application context
+                     val cacheDirectory = LiteRTLMInitProvider.applicationContext?.cacheDir?.absolutePath
+                     Log.i(TAG, "Using cache directory: $cacheDirectory")
+ 
+                     // Create Engine configuration
++                    // Let the SDK manage visionBackend and audioBackend (null = SDK decides)
+                     val engineConfig = EngineConfig(
+                         modelPath = modelPath,
+                         backend = lmBackend,
+-                        visionBackend = lmVisionBackend,
+-                        audioBackend = lmAudioBackend,
++                        visionBackend = null,
++                        audioBackend = null,
+                         maxNumTokens = maxTokens,
+                         cacheDir = cacheDirectory
+                     )
+@@ -588,13 +583,17 @@ class HybridLiteRTLM : HybridLiteRTLMSpec() {
+ 
+     private fun cleanupInternal() {
+         try {
++            // Close conversation first (implements AutoCloseable)
++            try {
++                conversation?.close()
++            } catch (e: Exception) {
++                Log.w(TAG, "Error closing conversation: ${e.message}")
++            }
+             conversation = null
+             // Explicitly close engine if it supports it to free native memory immediately
+-            // Assuming Engine implements AutoCloseable or has close()
+             if (engine is AutoCloseable) {
+                 (engine as AutoCloseable).close()
+             } else {
+-                 // Try reflection or just null it if no close method
+                 try {
+                     engine?.javaClass?.getMethod("close")?.invoke(engine)
+                 } catch (e: Exception) {
+@@ -615,7 +614,12 @@ class HybridLiteRTLM : HybridLiteRTLMSpec() {
+ 
+     private fun createNewConversation() {
+         ensureLoaded()
+-        // Dispose old conversation if needed
++        // Close old conversation before creating a new one (SDK only supports one at a time)
++        try {
++            conversation?.close()
++        } catch (e: Exception) {
++            Log.w(TAG, "Error closing old conversation: ${e.message}")
++        }
+         conversation = engine!!.createConversation()
+         // Apply system prompt/instruction if set
+         systemPrompt?.let { prompt ->
