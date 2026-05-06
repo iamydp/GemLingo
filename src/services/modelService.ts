@@ -1,5 +1,5 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import type {RemoteModel, ModelCapability} from './huggingfaceService';
+import type {RemoteModel, ModelCapability, InferenceEngine} from './huggingfaceService';
 
 export type DownloadedModel = {
   repoId: string;
@@ -9,6 +9,7 @@ export type DownloadedModel = {
   sizeBytes: number;
   downloadedAt: number;
   capabilities: ModelCapability[];
+  engine: InferenceEngine;
 };
 
 export type DownloadProgress = {
@@ -82,7 +83,7 @@ export async function loadState() {
     for (const m of downloadedModels) {
       const fileExists = await ReactNativeBlobUtil.fs.exists(m.filePath);
       if (fileExists) {
-        verified.push(m);
+        verified.push({...m, engine: m.engine || 'litert'});
       }
     }
     downloadedModels = verified;
@@ -323,6 +324,7 @@ async function executeDownload(): Promise<void> {
       sizeBytes: dl.model.sizeBytes,
       downloadedAt: Date.now(),
       capabilities: dl.model.capabilities || ['text'],
+      engine: dl.model.engine || 'litert',
     });
 
     if (!activeModelId) {
