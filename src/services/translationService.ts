@@ -4,6 +4,13 @@ import type {LanguageCode, SceneMode} from '../constants';
 import {getActiveModel} from './modelService';
 import {getFewShotBlock, lookupTerms, verifyTranslation} from './dictionaryService';
 import {isExternalModelEnabled, translateWithExternalModel} from './externalModelService';
+import {
+  loadLlamaModel,
+  translateWithLlama,
+  releaseLlamaModel,
+  getLlamaLoadedPath,
+  preloadLlamaModel,
+} from './llamaService';
 
 type TranslateParams = {
   text: string;
@@ -125,6 +132,11 @@ async function ensureModel(): Promise<LiteRTLMInstance> {
     throw new Error('NO_MODEL');
   }
 
+  // Release llama context if switching back to LiteRT
+  if (getLlamaLoadedPath()) {
+    await releaseLlamaModel();
+  }
+
   // Reuse if same model is already loaded
   if (llm && loadedModelPath === active.filePath) {
     try {
@@ -154,6 +166,17 @@ export async function translateText(params: TranslateParams): Promise<string> {
     return translateWithExternalModel(params);
   }
 
+  const active = getActiveModel();
+  if (!active) {
+    throw new Error('NO_MODEL');
+  }
+
+  // Route to llama.cpp engine for GGUF models
+  if (active.engine === 'llama.cpp') {
+    return translateWithLlamaCpp(params);
+  }
+
+  // LiteRT path
   const engine = await ensureModel();
 
   // Reset conversation to avoid context from previous translations
@@ -189,6 +212,7 @@ export async function translateText(params: TranslateParams): Promise<string> {
   );
 
   lastInferenceStats = {
+    engine: 'litert',
     backend: currentBackend,
     tokensPerSecond: stats.tokensPerSecond,
     totalTime: stats.totalTime,
@@ -217,7 +241,56 @@ export async function translateText(params: TranslateParams): Promise<string> {
   return trimmed;
 }
 
+async function translateWithLlamaCpp(params: TranslateParams): Promise<string> {
+  const active = getActiveModel();
+  if (!active) {
+    throw new Error('NO_MODEL');
+  }
+
+  // Release LiteRT engine if loaded (memory mutual exclusion)
+  if (llm) {
+    try {
+      llm.close();
+    } catch {}
+    llm = null;
+    loadedModelPath = null;
+  }
+
+  // Load llama model
+  await loadLlamaModel(active.filePath);
+
+  const {text, stats} = await translateWithLlama(params);
+
+  lastInferenceStats = {
+    engine: 'llama.cpp',
+    backend: 'cpu',
+    tokensPerSecond: stats.tokensPerSecond,
+    totalTime: stats.totalTime,
+    promptTokens: stats.promptTokens,
+    completionTokens: stats.completionTokens,
+    memoryMB: 0,
+  };
+
+  // Post-verification: check if key dictionary terms appear in the output
+  const verification = verifyTranslation(params.text, text, params.targetLang);
+  if (verification.total > 0) {
+    if (verification.missing.length > 0) {
+      console.warn(
+        `[LlamaCpp] Verification: ${verification.missing.length}/${verification.total} terms may be incorrect:`,
+        verification.missing.join(', '),
+      );
+    } else {
+      console.log(
+        `[LlamaCpp] Verification: ${verification.total} key terms matched`,
+      );
+    }
+  }
+
+  return text;
+}
+
 export type InferenceStats = {
+  engine: 'litert' | 'llama.cpp';
   backend: 'gpu' | 'cpu';
   tokensPerSecond: number;
   totalTime: number;
@@ -260,10 +333,30 @@ export function releaseModel() {
     llm = null;
     loadedModelPath = null;
   }
+  // Also release llama if loaded
+  releaseLlamaModel();
 }
 
 export async function preloadModel(): Promise<boolean> {
   try {
+    const active = getActiveModel();
+    if (!active) {
+      return false;
+    }
+
+    if (active.engine === 'llama.cpp') {
+      // Release LiteRT if loaded
+      if (llm) {
+        try {
+          llm.close();
+        } catch {}
+        llm = null;
+        loadedModelPath = null;
+      }
+      return await preloadLlamaModel(active.filePath);
+    }
+
+    // LiteRT path
     const engine = await ensureModel();
     // Warmup: first inference has extra latency (KV cache init, GPU shader compilation).
     // Send a tiny message to absorb that cost during preload instead of first real translation.

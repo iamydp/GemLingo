@@ -18,7 +18,7 @@ import {useNavigation} from '@react-navigation/native';
 import {useTranslation} from 'react-i18next';
 import {COLORS} from '../constants';
 import {fetchAvailableModels} from '../services/huggingfaceService';
-import type {RemoteModel, ModelCapability} from '../services/huggingfaceService';
+import type {RemoteModel, ModelCapability, InferenceEngine} from '../services/huggingfaceService';
 import {
   isModelDownloaded,
   getActiveModelId,
@@ -81,6 +81,7 @@ const ModelCard: React.FC<{
   sizeBytes: number;
   repoId: string;
   capabilities: ModelCapability[];
+  engine: InferenceEngine;
   downloaded: boolean;
   isActive: boolean;
   downloading: boolean;
@@ -101,6 +102,7 @@ const ModelCard: React.FC<{
   sizeBytes,
   repoId,
   capabilities,
+  engine,
   downloaded,
   isActive,
   downloading,
@@ -135,6 +137,11 @@ const ModelCard: React.FC<{
             <Text style={[styles.capText, {color: CAP_COLORS[cap]}]}>{t(CAP_LABELS[cap])}</Text>
           </View>
         ))}
+        <View style={[styles.capBadge, {backgroundColor: engine === 'llama.cpp' ? '#16a08518' : '#6c757d18'}]}>
+          <Text style={[styles.capText, {color: engine === 'llama.cpp' ? '#16a085' : '#6c757d'}]}>
+            {engine === 'llama.cpp' ? 'GGUF' : 'LiteRT'}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.metaRow}>
@@ -482,6 +489,7 @@ const ModelManagementScreen: React.FC = () => {
               sizeBytes={model.sizeBytes}
               repoId={model.repoId}
               capabilities={model.capabilities || ['text']}
+              engine={model.engine || 'litert'}
               downloaded={true}
               isActive={activeId === model.repoId && !extEnabled}
               downloading={false}
@@ -525,6 +533,7 @@ const ModelManagementScreen: React.FC = () => {
                 sizeBytes={model.sizeBytes}
                 repoId={model.repoId}
                 capabilities={model.capabilities}
+                engine={model.engine}
                 downloaded={false}
                 isActive={false}
                 downloading={isDownloading}

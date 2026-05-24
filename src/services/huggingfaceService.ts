@@ -1,10 +1,13 @@
 // HuggingFace API service for fetching LiteRT model collection
 
+import {GGUF_MODEL_REGISTRY} from '../constants/models';
+
 const COLLECTION_SLUG =
   'litert-community/gemma-family-68c1cd9c54fc1e0c9c759ccc';
 const HF_API = 'https://huggingface.co/api';
 
 export type ModelCapability = 'text' | 'vision' | 'audio';
+export type InferenceEngine = 'litert' | 'llama.cpp';
 
 export type HFCollectionItem = {
   id: string; // repo id, e.g. "litert-community/gemma-4-E2B-it-litert-lm"
@@ -47,6 +50,7 @@ export type RemoteModel = {
   downloads: number;
   likes: number;
   capabilities: ModelCapability[];
+  engine: InferenceEngine;
 };
 
 /**
@@ -80,7 +84,20 @@ export async function fetchAvailableModels(): Promise<RemoteModel[]> {
     }
   }
 
-  return models;
+  // 4. Merge static GGUF models (Hy-MT)
+  const ggufModels: RemoteModel[] = GGUF_MODEL_REGISTRY.map(m => ({
+    repoId: m.id,
+    name: m.name,
+    fileName: m.fileName,
+    sizeBytes: m.sizeBytes,
+    downloadUrl: m.url,
+    downloads: 0,
+    likes: 0,
+    capabilities: m.capabilities as ModelCapability[],
+    engine: 'llama.cpp' as const,
+  }));
+
+  return [...models, ...ggufModels];
 }
 
 /**
@@ -149,5 +166,6 @@ async function fetchModelFiles(
     downloads: item.downloads,
     likes: item.likes,
     capabilities: inferCapabilities(detail.cardData?.base_model),
+    engine: 'litert',
   };
 }
